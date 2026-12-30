@@ -2,11 +2,7 @@
 # Deploy the Roboshop Grafana dashboard.
 #
 # Usage:
-#   ./deploy-dashboard.sh
 #   ./deploy-dashboard.sh <grafana-endpoint> <username> <password>
-#
-# Environment variables (used when arguments are omitted):
-#   GRAFANA_URL, GRAFANA_USER, GRAFANA_PASSWORD
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -19,14 +15,10 @@ usage() {
 Deploy the Roboshop dashboard to Grafana.
 
 Usage:
-  ./deploy-dashboard.sh
   ./deploy-dashboard.sh <grafana-endpoint> <username> <password>
 
-Examples:
+Example:
   ./deploy-dashboard.sh http://grafana.example.com admin 'secret'
-  GRAFANA_URL=http://grafana.example.com GRAFANA_USER=admin GRAFANA_PASSWORD=secret ./deploy-dashboard.sh
-
-If endpoint or credentials are omitted, the script prompts for them.
 EOF
 }
 
@@ -37,40 +29,23 @@ need_cmd() {
   }
 }
 
-prompt() {
-  local label="$1"
-  local silent="${2:-}"
-  local value=""
-  if [[ "$silent" == "silent" ]]; then
-    read -r -s -p "$label: " value
-    echo >&2
-  else
-    read -r -p "$label: " value
-  fi
-  printf '%s' "$value"
-}
-
 if [[ "${1:-}" == "-h" || "${1:-}" == "--help" ]]; then
   usage
   exit 0
 fi
 
+if [[ $# -ne 3 ]]; then
+  echo "error: expected 3 arguments: <grafana-endpoint> <username> <password>" >&2
+  usage >&2
+  exit 1
+fi
+
 need_cmd curl
 need_cmd python3
 
-GRAFANA_URL="${1:-${GRAFANA_URL:-}}"
-GRAFANA_USER="${2:-${GRAFANA_USER:-}}"
-GRAFANA_PASSWORD="${3:-${GRAFANA_PASSWORD:-}}"
-
-if [[ -z "$GRAFANA_URL" ]]; then
-  GRAFANA_URL="$(prompt "Grafana endpoint")"
-fi
-if [[ -z "$GRAFANA_USER" ]]; then
-  GRAFANA_USER="$(prompt "Grafana username")"
-fi
-if [[ -z "$GRAFANA_PASSWORD" ]]; then
-  GRAFANA_PASSWORD="$(prompt "Grafana password" silent)"
-fi
+GRAFANA_URL="$1"
+GRAFANA_USER="$2"
+GRAFANA_PASSWORD="$3"
 
 if [[ -z "$GRAFANA_URL" || -z "$GRAFANA_USER" || -z "$GRAFANA_PASSWORD" ]]; then
   echo "error: endpoint, username, and password are required" >&2

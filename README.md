@@ -26,8 +26,5 @@ python3 dashboards/build_roboshop_overview.py
 ## Deploy
 
 ```bash
-./deploy-dashboard.sh
 ./deploy-dashboard.sh <grafana-endpoint> <username> <password>
 ```
-
-The script prompts for any missing endpoint or credentials. You can also set `GRAFANA_URL`, `GRAFANA_USER`, and `GRAFANA_PASSWORD`.
