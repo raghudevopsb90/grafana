@@ -26,5 +26,7 @@ python3 dashboards/build_roboshop_overview.py
 ## Deploy
 
 ```bash
-./deploy-dashboard.sh <grafana-endpoint> <username> <password>
+./deploy-dashboard.sh
 ```
+
+The script uses `kubectl` to read the Grafana LoadBalancer hostname and admin password from the `monitoring` namespace, then imports the dashboard. Run it from a machine that can talk to the cluster.

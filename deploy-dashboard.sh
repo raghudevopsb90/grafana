@@ -2,23 +2,31 @@
 # Deploy the Roboshop Grafana dashboard.
 #
 # Usage:
-#   ./deploy-dashboard.sh <grafana-endpoint> <username> <password>
+#   ./deploy-dashboard.sh
+#
+# Reads the Grafana LoadBalancer URL and admin password from the cluster:
+#   kubectl get svc -n monitoring kube-prometheus-stack-grafana
+#   kubectl get secret -n monitoring kube-prometheus-stack-grafana
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 DASHBOARD_FILE="${DASHBOARD_FILE:-$ROOT/dashboards/roboshop-overview.json}"
 FOLDER_UID="${FOLDER_UID:-roboshop}"
 FOLDER_TITLE="${FOLDER_TITLE:-Roboshop}"
+MONITORING_NAMESPACE="${MONITORING_NAMESPACE:-monitoring}"
+GRAFANA_SERVICE="${GRAFANA_SERVICE:-kube-prometheus-stack-grafana}"
+GRAFANA_SECRET="${GRAFANA_SECRET:-kube-prometheus-stack-grafana}"
+GRAFANA_USER="${GRAFANA_USER:-admin}"
 
 usage() {
   cat <<'EOF'
 Deploy the Roboshop dashboard to Grafana.
 
 Usage:
-  ./deploy-dashboard.sh <grafana-endpoint> <username> <password>
+  ./deploy-dashboard.sh
 
-Example:
-  ./deploy-dashboard.sh http://grafana.example.com admin 'secret'
+The script looks up the Grafana endpoint and admin password from the
+monitoring namespace with kubectl, then imports the dashboard.
 EOF
 }
 
@@ -34,29 +42,40 @@ if [[ "${1:-}" == "-h" || "${1:-}" == "--help" ]]; then
   exit 0
 fi
 
-if [[ $# -ne 3 ]]; then
-  echo "error: expected 3 arguments: <grafana-endpoint> <username> <password>" >&2
+if [[ $# -ne 0 ]]; then
+  echo "error: this script takes no arguments" >&2
   usage >&2
   exit 1
 fi
 
 need_cmd curl
 need_cmd python3
-
-GRAFANA_URL="$1"
-GRAFANA_USER="$2"
-GRAFANA_PASSWORD="$3"
-
-if [[ -z "$GRAFANA_URL" || -z "$GRAFANA_USER" || -z "$GRAFANA_PASSWORD" ]]; then
-  echo "error: endpoint, username, and password are required" >&2
-  usage >&2
-  exit 1
-fi
-
-GRAFANA_URL="${GRAFANA_URL%/}"
+need_cmd kubectl
+need_cmd base64
 
 if [[ ! -f "$DASHBOARD_FILE" ]]; then
   echo "error: dashboard file not found: $DASHBOARD_FILE" >&2
+  exit 1
+fi
+
+echo "Looking up Grafana endpoint from service ${GRAFANA_SERVICE} ..."
+GRAFANA_HOST="$(kubectl -n "$MONITORING_NAMESPACE" get svc "$GRAFANA_SERVICE" \
+  -o jsonpath='{.status.loadBalancer.ingress[0].hostname}')"
+if [[ -z "$GRAFANA_HOST" ]]; then
+  GRAFANA_HOST="$(kubectl -n "$MONITORING_NAMESPACE" get svc "$GRAFANA_SERVICE" \
+    -o jsonpath='{.status.loadBalancer.ingress[0].ip}')"
+fi
+if [[ -z "$GRAFANA_HOST" ]]; then
+  echo "error: service ${GRAFANA_SERVICE} has no LoadBalancer address yet" >&2
+  exit 1
+fi
+GRAFANA_URL="http://${GRAFANA_HOST}"
+
+echo "Reading Grafana admin password from secret ${GRAFANA_SECRET} ..."
+GRAFANA_PASSWORD="$(kubectl -n "$MONITORING_NAMESPACE" get secret "$GRAFANA_SECRET" \
+  -o jsonpath='{.data.admin-password}' | base64 -d)"
+if [[ -z "$GRAFANA_PASSWORD" ]]; then
+  echo "error: secret ${GRAFANA_SECRET} has no admin-password" >&2
   exit 1
 fi
 
