@@ -23,10 +23,29 @@ Regenerate the JSON after editing the builder:
 python3 dashboards/build_roboshop_overview.py
 ```
 
+## Roboshop / Catalogue
+
+File: `dashboards/catalogue.json`
+
+Application dashboard for catalogue, using metrics scraped by its ServiceMonitor:
+
+- Scrape health and catalogue pod readiness
+- Request rate, 5xx error rate, and p95 latency
+- Traffic and errors by route and status
+- Latency percentiles
+- Go runtime: goroutines, heap, GC
+- Catalogue pod CPU and memory
+
+Regenerate it with:
+
+```bash
+python3 dashboards/build_catalogue.py
+```
+
 ## Deploy
 
 ```bash
 ./deploy-dashboard.sh
 ```
 
-The script uses `kubectl` to read the Grafana LoadBalancer hostname and admin password from the `monitoring` namespace, then imports the dashboard. Run it from a machine that can talk to the cluster.
+The script uses `kubectl` to read the Grafana LoadBalancer hostname and admin password from the `monitoring` namespace, then imports every `dashboards/*.json` file. Run it from a machine that can talk to the cluster.

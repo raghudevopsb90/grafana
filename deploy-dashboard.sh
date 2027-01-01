@@ -10,7 +10,7 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-DASHBOARD_FILE="${DASHBOARD_FILE:-$ROOT/dashboards/roboshop-overview.json}"
+DASHBOARD_DIR="${DASHBOARD_DIR:-$ROOT/dashboards}"
 FOLDER_UID="${FOLDER_UID:-roboshop}"
 FOLDER_TITLE="${FOLDER_TITLE:-Roboshop}"
 MONITORING_NAMESPACE="${MONITORING_NAMESPACE:-monitoring}"
@@ -26,7 +26,8 @@ Usage:
   ./deploy-dashboard.sh
 
 The script looks up the Grafana endpoint and admin password from the
-monitoring namespace with kubectl, then imports the dashboard.
+monitoring namespace with kubectl, then imports every dashboard JSON
+file in the dashboards directory.
 EOF
 }
 
@@ -53,8 +54,10 @@ need_cmd python3
 need_cmd kubectl
 need_cmd base64
 
-if [[ ! -f "$DASHBOARD_FILE" ]]; then
-  echo "error: dashboard file not found: $DASHBOARD_FILE" >&2
+shopt -s nullglob
+DASHBOARD_FILES=("$DASHBOARD_DIR"/*.json)
+if [[ ${#DASHBOARD_FILES[@]} -eq 0 ]]; then
+  echo "error: no dashboard JSON files found in $DASHBOARD_DIR" >&2
   exit 1
 fi
 
@@ -104,8 +107,11 @@ else
   exit 1
 fi
 
-echo "Importing dashboard from ${DASHBOARD_FILE} ..."
-payload="$(python3 - "$DASHBOARD_FILE" "$FOLDER_UID" <<'PY'
+import_dashboard() {
+  local dashboard_file="$1"
+  echo "Importing dashboard from ${dashboard_file} ..."
+  local payload
+  payload="$(python3 - "$dashboard_file" "$FOLDER_UID" <<'PY'
 import json, sys
 path, folder_uid = sys.argv[1], sys.argv[2]
 with open(path) as fh:
@@ -120,11 +126,12 @@ print(json.dumps({
 PY
 )"
 
-response="$(curl -sS -f "${auth_args[@]}" -H "Content-Type: application/json" \
-  -X POST "${GRAFANA_URL}/api/dashboards/db" \
-  -d "$payload")"
+  local response
+  response="$(curl -sS -f "${auth_args[@]}" -H "Content-Type: application/json" \
+    -X POST "${GRAFANA_URL}/api/dashboards/db" \
+    -d "$payload")"
 
-python3 - "$GRAFANA_URL" "$response" <<'PY'
+  python3 - "$GRAFANA_URL" "$response" <<'PY'
 import json, sys
 base, raw = sys.argv[1], sys.argv[2]
 data = json.loads(raw)
@@ -136,3 +143,8 @@ print(f"  uid:     {data.get('uid')}")
 print(f"  version: {data.get('version')}")
 print(f"  url:     {base}{url}")
 PY
+}
+
+for dashboard_file in "${DASHBOARD_FILES[@]}"; do
+  import_dashboard "$dashboard_file"
+done
